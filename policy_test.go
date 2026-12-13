@@ -198,6 +198,21 @@ func TestPatternOnlyPolicy(t *testing.T) {
 	}
 }
 
+func TestEvaluateEqualSpecificityTieBreak(t *testing.T) {
+	policy, err := cooldown.NewPolicy(&cooldown.Config{Default: "1h"}, map[string]string{
+		"pkg:npm/@example/a?": "5h",
+		"pkg:npm/@example/a*": "2h",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	published := time.Date(2026, time.November, 1, 0, 0, 0, 0, time.UTC)
+	want := cooldown.Decision{Cooldown: 2 * time.Hour, AvailableAt: published.Add(2 * time.Hour), Reason: cooldown.ReasonWaiting}
+	if got := policy.Evaluate("npm", "pkg:npm/%40example/ab", published, published.Add(time.Hour)); got != want {
+		t.Errorf("Evaluate = %+v, want %+v", got, want)
+	}
+}
+
 func TestDisabledPolicy(t *testing.T) {
 	for _, patterns := range []map[string]string{nil, {"pkg:npm/@example/*": "0"}} {
 		policy, err := cooldown.NewPolicy(nil, patterns)
