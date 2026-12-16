@@ -174,6 +174,16 @@ func TestConfigEvaluate(t *testing.T) {
 			},
 		},
 		{
+			name:        "published in the future",
+			packagePURL: "pkg:npm/express",
+			publishedAt: evaluatedAt.Add(time.Hour),
+			want: Decision{
+				Cooldown:    3 * 24 * time.Hour,
+				AvailableAt: evaluatedAt.Add(73 * time.Hour),
+				Reason:      ReasonWaiting,
+			},
+		},
+		{
 			name:        "exactly at boundary",
 			packagePURL: "pkg:npm/express",
 			publishedAt: evaluatedAt.Add(-3 * 24 * time.Hour),
@@ -191,6 +201,21 @@ func TestConfigEvaluate(t *testing.T) {
 			got := c.Evaluate("npm", tt.packagePURL, tt.publishedAt, evaluatedAt)
 			if got != tt.want {
 				t.Errorf("Evaluate() = %#v, want %#v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestConfigEvaluateEcosystemBoundaryAcrossTimeZones(t *testing.T) {
+	c := &Config{Default: "3d", Ecosystems: map[string]string{"pypi": "2d"}}
+	evaluatedAt := time.Date(2000, time.January, 15, 12, 0, 0, 0, time.UTC)
+	const cooldown = 48 * time.Hour
+	for _, zone := range []*time.Location{time.FixedZone("CET", 3600), time.FixedZone("JST", 9*3600)} {
+		t.Run(zone.String(), func(t *testing.T) {
+			publishedAt := evaluatedAt.Add(-cooldown).In(zone)
+			got := c.Evaluate("pypi", "pkg:pypi/requests", publishedAt, evaluatedAt)
+			if !got.Allowed || got.Reason != ReasonElapsed || got.Cooldown != cooldown || !got.AvailableAt.Equal(evaluatedAt) {
+				t.Errorf("Evaluate() = %+v, want two-day cooldown elapsed at %v", got, evaluatedAt)
 			}
 		})
 	}
